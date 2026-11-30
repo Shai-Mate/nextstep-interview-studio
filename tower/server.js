@@ -84,6 +84,18 @@ function corsFor(origin, allowed) {
   };
 }
 
+/* Why a reply was 502 invalid, for the service log: the route and the gate name, never content.
+   Both come from fixed lists, so nothing from the ad, the about text or Codex can reach the log. */
+const GATE_ROUTES = ['course', 'interview turn', 'interview debrief'];
+const GATES = ['schema', 'checks', 'generic', 'invented', 'thin', 'parse'];
+function gateLine(route, gate) {
+  return (GATE_ROUTES.includes(route) ? route : 'reply') + ' invalid: ' + (GATES.includes(gate) ? gate : 'other');
+}
+// The service log prints only gate lines; other replies stay out of it.
+function printGate(entry, print) {
+  if (entry && typeof entry.gate === 'string') (print || console.log)(entry.gate);
+}
+
 function createTowerServer(options) {
   const opts = options || {};
   const secret = String(opts.secret || '');
@@ -108,7 +120,7 @@ function createTowerServer(options) {
     const started = Date.now();
     const origin = req.headers.origin || '';
     const cors = corsFor(origin, allowed);
-    const send = (status, body) => {
+    const send = (status, body, gate) => {
       const headers = {
         'content-type': 'application/json; charset=utf-8',
         'cache-control': 'no-store',
@@ -118,7 +130,9 @@ function createTowerServer(options) {
       const raw = JSON.stringify(body);
       res.writeHead(status, headers);
       res.end(raw);
-      log({ status, reason: body && body.reason ? body.reason : (body && body.ok ? 'ok' : ''), ms: Date.now() - started });
+      const entry = { status, reason: body && body.reason ? body.reason : (body && body.ok ? 'ok' : ''), ms: Date.now() - started };
+      if (gate) entry.gate = gate;
+      log(entry);
     };
     const url = new URL(req.url || '/', 'http://tower.local');
     const interviewPath = url.pathname === '/interview/turn' || url.pathname === '/interview/debrief';
@@ -157,6 +171,7 @@ function createTowerServer(options) {
       const ad = String(data.ad || '').trim();
       if (ad.length < 40) return send(400, { ok: false, reason: 'short' });
       interviewHits.push(now);
+      const what = url.pathname === '/interview/debrief' ? 'interview debrief' : 'interview turn';
       const prompt = url.pathname === '/interview/debrief' ? live.buildDebriefPrompt(data) : live.buildTurnPrompt(data);
       const schema = url.pathname === '/interview/debrief' ? live.debriefSchema : live.turnSchema;
       try {
@@ -172,12 +187,12 @@ function createTowerServer(options) {
         const checked = url.pathname === '/interview/debrief'
           ? live.validateDebrief(generated, Array.isArray(data.answers) ? data.answers.length : 0)
           : live.validateTurn(generated);
-        if (!checked.ok) return send(502, { ok: false, reason: 'invalid' });
+        if (!checked.ok) return send(502, { ok: false, reason: 'invalid' }, gateLine(what, checked.reason));
         if (url.pathname === '/interview/debrief') return send(200, { ok: true, debrief: checked.value });
         return send(200, { ok: true, turn: checked.value });
       } catch (err) {
         const reason = failure(err);
-        return send(reason === 'timeout' ? 504 : 502, { ok: false, reason });
+        return send(reason === 'timeout' ? 504 : 502, { ok: false, reason }, reason === 'invalid' ? gateLine(what, 'parse') : undefined);
       }
     }
     const prepared = course.courseMaterials(data);
@@ -199,11 +214,11 @@ function createTowerServer(options) {
         company: prepared.company,
         role: prepared.role
       });
-      if (!checked.ok) return send(502, { ok: false, reason: 'invalid' });
+      if (!checked.ok) return send(502, { ok: false, reason: 'invalid' }, gateLine('course', checked.reason));
       return send(200, { ok: true, course: checked.value });
     } catch (err) {
       const reason = failure(err);
-      return send(reason === 'timeout' ? 504 : 502, { ok: false, reason });
+      return send(reason === 'timeout' ? 504 : 502, { ok: false, reason }, reason === 'invalid' ? gateLine('course', 'parse') : undefined);
     }
   }
 
@@ -240,12 +255,12 @@ function main() {
     console.error('PORT must be a number from 1 to 65535.');
     process.exit(1);
   }
-  const server = createTowerServer({ secret });
+  const server = createTowerServer({ secret, log: (entry) => printGate(entry) });
   server.listen(port, host, () => {
     console.log('NextStep tower listening on http://' + host + ':' + port + '/');
   });
 }
 
-module.exports = { createTowerServer, resolveBind, parseTailscaleIp, isTailscaleIPv4, ALLOWED_ORIGIN, MAX_BODY, MAX_PER_MINUTE, INTERVIEW_PER_MINUTE };
+module.exports = { createTowerServer, gateLine, printGate, resolveBind, parseTailscaleIp, isTailscaleIPv4, ALLOWED_ORIGIN, MAX_BODY, MAX_PER_MINUTE, INTERVIEW_PER_MINUTE };
 
 if (require.main === module) main();
