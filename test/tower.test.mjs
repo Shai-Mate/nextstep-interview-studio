@@ -306,3 +306,44 @@ test('the interview has its own limit of 20 a minute, and courses keep 8', async
     rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('every 502 invalid logs its route and gate name, and the log never holds the ad, the about text or the secret', async () => {
+  const { gateLine, printGate } = require('../tower/server.js');
+  const tmpRoot = mkdtempSync(join(tmpdir(), 'nextstep-tower-'));
+  // A course that parses but fails the invented-name gate, with the person's text inside the offending line.
+  const invented = assemble(fix);
+  invented.course[0] = { ...invented.course[0], body: invented.course[0].body + ' You also led nights at Northwind Logistics ' + TOKEN + ' ' + MARKER + '.' };
+  const cases = [
+    { write: JSON.stringify(invented), path: '/generate', gate: 'course invalid: invented' },
+    { write: 'not-json ' + TOKEN, path: '/generate', gate: 'course invalid: parse' },
+    { write: JSON.stringify({ say: TOKEN }), path: '/interview/turn', gate: 'interview turn invalid: schema' },
+    { write: 'not-json', path: '/interview/turn', gate: 'interview turn invalid: parse' },
+    { write: JSON.stringify({ items: TOKEN }), path: '/interview/debrief', gate: 'interview debrief invalid: schema' },
+    { write: 'not-json', path: '/interview/debrief', gate: 'interview debrief invalid: parse' }
+  ];
+  try {
+    for (const c of cases) {
+      const codex = makeSpawn(c.write);
+      const app = await listen({ spawn: codex.spawn, tmpRoot, timeoutMs: 2000, interviewTimeoutMs: 2000 });
+      try {
+        const res = await app.call({ path: c.path });
+        assert.deepEqual([res.status, res.json], [502, { ok: false, reason: 'invalid' }], c.gate);
+        assert.deepEqual(app.logs.map((entry) => entry.gate), [c.gate], c.gate);
+        const printed = [];
+        app.logs.forEach((entry) => printGate(entry, (line) => printed.push(line)));
+        assert.deepEqual(printed, [c.gate], c.gate);
+        const logs = JSON.stringify(app.logs);
+        for (const secretish of [TOKEN, MARKER, SECRET, 'Northwind', 'not-json']) assert.equal(logs.includes(secretish), false, c.gate + ' logs ' + secretish);
+      } finally { await app.close(); }
+    }
+    // Replies that are not invalid print nothing, and a gate name outside the fixed lists cannot reach the log.
+    const printed = [];
+    printGate({ status: 200, reason: 'ok', ms: 3 }, (line) => printed.push(line));
+    printGate({ status: 504, reason: 'timeout', ms: 3 }, (line) => printed.push(line));
+    assert.deepEqual(printed, []);
+    assert.equal(gateLine('course', TOKEN), 'course invalid: other');
+    assert.equal(gateLine(TOKEN, 'invented'), 'reply invalid: invented');
+  } finally {
+    rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
