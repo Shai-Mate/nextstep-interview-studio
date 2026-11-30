@@ -300,4 +300,8 @@ test('a weekday or month after an ordinary capitalised word is not an invented n
   assert.equal(diner.reason, 'invented');
   assert.deepEqual(diner.errors, ['Riverside Diner']);
   assert.equal(withInclude('Saturday Market Hall').reason, 'invented', 'a day name does not shield a made-up name');
+  // A day or month that opens the run is still a word to check, so a two-word made-up name is caught.
+  for (const name of ['Saturday Market', "June's Café", 'April Chen', 'Friday Bistro', 'Monday Foods']) {
+    assert.equal(withInclude('Ask about ' + name + ' if it comes up').reason, 'invented', name);
+  }
 });

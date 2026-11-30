@@ -13,6 +13,8 @@
     // Weekdays and months are always capitalised, so "Typical Saturday" is two capitals but no name.
     'monday,mondays,tuesday,tuesdays,wednesday,wednesdays,thursday,thursdays,friday,fridays,saturday,saturdays,sunday,sundays,' +
     'january,januaries,february,februaries,march,marches,april,aprils,may,mays,june,junes,july,julys,august,augusts,september,septembers,october,octobers,november,novembers,december,decembers').split(','));
+  // "may" is left out: it was already a stop word as a verb, so "May Lee" passes as before (a known gap).
+  const DAY_OR_MONTH = /^(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|januar(?:y|ies)|februar(?:y|ies)|march(?:es)?|aprils?|mays|junes?|julys?|augusts?|septembers?|octobers?|novembers?|decembers?)$/;
   const ACRONYMS = new Set(['star', 'cpr', 'pos', 'whmis', 'html', 'css', 'api', 'rest', 'json', 'pdf', 'ok', 'wcag', 'aed', 'hvac', 'sql', 'ssh', 'url']);
   const KINDS = ['motivation', 'behavioural', 'role', 'situational', 'closing'];
   const SOURCES = { resume: 'résumé', linkedin: 'LinkedIn', answers: 'answers' };
@@ -196,7 +198,8 @@
     walkStrings(value, (text) => {
       const phrases = text.match(/\b[A-Z][A-Za-z0-9'’-]*(?:\s+[A-Z][A-Za-z0-9'’-]*)+\b/g) || [];
       phrases.forEach((phrase) => {
-        const unknown = wordsOf(phrase).filter((word) => word.length > 2 && !NAME_STOP.has(word) && !known.has(word) && !ACRONYMS.has(word));
+        // A day or month is a stop word except as a run's first word: "Typical Saturday" is no name, "Saturday Market" may be.
+        const unknown = wordsOf(phrase).filter((word, i) => word.length > 2 && !(NAME_STOP.has(word) && !(i === 0 && DAY_OR_MONTH.test(word))) && !known.has(word) && !ACRONYMS.has(word));
         if (unknown.length >= 2) found.push(phrase);
       });
       const caps = text.match(/\b[A-Z]{3,}\b/g) || [];
