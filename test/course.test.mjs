@@ -278,3 +278,26 @@ test('written mock answers survive a rewrite that asks different questions', () 
   assert.deepEqual(earlier.find((n) => n.text === 'Half of my second answer'), { kind: 'answer', about: old.questions[1], text: 'Half of my second answer' });
   assert.equal(swap.active.mock.answers.length, 0, 'the new course starts its own mock interview');
 });
+
+test('a weekday or month after an ordinary capitalised word is not an invented name, but a made-up place still is', () => {
+  const fix = load('harbour-retail.json');
+  // The person's text says weekends, never a day or month by name, as in the request that came back invalid.
+  const ctx = { ...contextFor(fix), about: fix.about.replace(/Saturdays/g, 'weekends').replace(/One Saturday/g, 'One weekend') };
+  assert.equal(/saturday|sunday|december|quiet|typical/i.test(ctx.ad + ctx.about), false, 'the source names no day or month');
+  const withInclude = (line) => {
+    const value = assemble(fix);
+    value.questionInfo[0] = { ...value.questionInfo[0], include: [line, ...value.questionInfo[0].include.slice(1)] };
+    return course.validateCourse(value, ctx);
+  };
+  assert.equal(course.validateCourse(assemble(fix), ctx).ok, true, 'the fixture course passes this context');
+  for (const line of [
+    'Typical Saturday and Sunday shift times',
+    'Typical Saturdays and Sundays at the till',
+    'Quiet December Weekends',
+    'Quiet Decembers and Busy Mondays'
+  ]) assert.equal(withInclude(line).ok, true, line);
+  const diner = withInclude('Typical Saturday shifts at Riverside Diner');
+  assert.equal(diner.reason, 'invented');
+  assert.deepEqual(diner.errors, ['Riverside Diner']);
+  assert.equal(withInclude('Saturday Market Hall').reason, 'invented', 'a day name does not shield a made-up name');
+});
