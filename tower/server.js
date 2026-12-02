@@ -95,6 +95,25 @@ function gateLine(route, gate) {
 function printGate(entry, print) {
   if (entry && typeof entry.gate === 'string') (print || console.log)(entry.gate);
 }
+/* One line per reply on the three Codex routes, for counting the failure rate: "reply course 200",
+   "reply interview turn 502". The route comes from a fixed map of exact paths and the status must be a
+   three-digit integer, so no path, header, body or Codex output can reach the log. /health (the phone's
+   update checks), OPTIONS preflights and unknown paths are left out as noise. */
+const ROUTES = { '/generate': 'course', '/interview/turn': 'interview turn', '/interview/debrief': 'interview debrief' };
+function routeOf(pathname) {
+  return Object.prototype.hasOwnProperty.call(ROUTES, pathname) ? ROUTES[pathname] : '';
+}
+function requestLine(route, status) {
+  if (!GATE_ROUTES.includes(route) || !Number.isInteger(status) || status < 100 || status > 599) return '';
+  return 'reply ' + route + ' ' + status;
+}
+// The service log: the reply line, then the gate line when the reply was 502 invalid.
+function printEntry(entry, print) {
+  const out = print || console.log;
+  const line = entry ? requestLine(entry.route, entry.status) : '';
+  if (line) out(line);
+  printGate(entry, out);
+}
 
 function createTowerServer(options) {
   const opts = options || {};
@@ -131,10 +150,13 @@ function createTowerServer(options) {
       res.writeHead(status, headers);
       res.end(raw);
       const entry = { status, reason: body && body.reason ? body.reason : (body && body.ok ? 'ok' : ''), ms: Date.now() - started };
+      if (route) entry.route = route;
       if (gate) entry.gate = gate;
       log(entry);
     };
     const url = new URL(req.url || '/', 'http://tower.local');
+    // The preflight and /health are not counted (see requestLine).
+    const route = req.method === 'OPTIONS' ? '' : routeOf(url.pathname);
     const interviewPath = url.pathname === '/interview/turn' || url.pathname === '/interview/debrief';
     if (req.method === 'GET' && url.pathname === '/health') return send(200, { ok: true, codex: lastCodex });
     if (url.pathname !== '/generate' && !interviewPath) return send(404, { ok: false, reason: 'missing' });
@@ -227,6 +249,11 @@ function createTowerServer(options) {
       if (!res.headersSent) {
         res.writeHead(500, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
         res.end(JSON.stringify({ ok: false, reason: 'codex' }));
+        let route = '';
+        try { route = req.method === 'OPTIONS' ? '' : routeOf(new URL(req.url || '/', 'http://tower.local').pathname); } catch { /* no route */ }
+        const entry = { status: 500, reason: 'codex', ms: 0 };
+        if (route) entry.route = route;
+        log(entry);
       }
     });
   });
@@ -255,12 +282,12 @@ function main() {
     console.error('PORT must be a number from 1 to 65535.');
     process.exit(1);
   }
-  const server = createTowerServer({ secret, log: (entry) => printGate(entry) });
+  const server = createTowerServer({ secret, log: (entry) => printEntry(entry) });
   server.listen(port, host, () => {
     console.log('NextStep tower listening on http://' + host + ':' + port + '/');
   });
 }
 
-module.exports = { createTowerServer, gateLine, printGate, resolveBind, parseTailscaleIp, isTailscaleIPv4, ALLOWED_ORIGIN, MAX_BODY, MAX_PER_MINUTE, INTERVIEW_PER_MINUTE };
+module.exports = { createTowerServer, gateLine, printGate, printEntry, requestLine, resolveBind, parseTailscaleIp, isTailscaleIPv4, ALLOWED_ORIGIN, MAX_BODY, MAX_PER_MINUTE, INTERVIEW_PER_MINUTE };
 
 if (require.main === module) main();
