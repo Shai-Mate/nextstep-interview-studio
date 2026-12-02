@@ -308,7 +308,7 @@ test('the interview has its own limit of 20 a minute, and courses keep 8', async
 });
 
 test('every 502 invalid logs its route and gate name, and the log never holds the ad, the about text or the secret', async () => {
-  const { gateLine, printGate } = require('../tower/server.js');
+  const { gateLine, printGate, printEntry } = require('../tower/server.js');
   const tmpRoot = mkdtempSync(join(tmpdir(), 'nextstep-tower-'));
   // A course that parses but fails the invented-name gate, with the person's text inside the offending line.
   const invented = assemble(fix);
@@ -332,6 +332,11 @@ test('every 502 invalid logs its route and gate name, and the log never holds th
         const printed = [];
         app.logs.forEach((entry) => printGate(entry, (line) => printed.push(line)));
         assert.deepEqual(printed, [c.gate], c.gate);
+        // The service log prints the reply line, then the gate line, and still no content.
+        const service = [];
+        app.logs.forEach((entry) => printEntry(entry, (line) => service.push(line)));
+        assert.deepEqual(service, ['reply ' + c.gate.replace(/ invalid: .*/, '') + ' 502', c.gate], c.gate);
+        for (const secretish of [TOKEN, MARKER, SECRET, 'Northwind', 'not-json']) assert.equal(service.join('\n').includes(secretish), false, c.gate + ' prints ' + secretish);
         const logs = JSON.stringify(app.logs);
         for (const secretish of [TOKEN, MARKER, SECRET, 'Northwind', 'not-json']) assert.equal(logs.includes(secretish), false, c.gate + ' logs ' + secretish);
       } finally { await app.close(); }
@@ -343,6 +348,75 @@ test('every 502 invalid logs its route and gate name, and the log never holds th
     assert.deepEqual(printed, []);
     assert.equal(gateLine('course', TOKEN), 'course invalid: other');
     assert.equal(gateLine(TOKEN, 'invented'), 'reply invalid: invented');
+  } finally {
+    rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('every reply on the three routes prints one line with the route and status, and nothing else is counted', async () => {
+  const { printEntry, requestLine } = require('../tower/server.js');
+  const tmpRoot = mkdtempSync(join(tmpdir(), 'nextstep-tower-'));
+  const good = {
+    '/generate': JSON.stringify(goodCourse),
+    '/interview/turn': JSON.stringify({ say: 'Tell me about a busy shift at the till.', kind: 'question' }),
+    '/interview/debrief': JSON.stringify({ items: [{ landed: 'You named the till.', fix: 'Say what you did.', stronger: 'Lead with the recount.' }], overall: 'A clear, honest first answer.' })
+  };
+  const names = { '/generate': 'course', '/interview/turn': 'interview turn', '/interview/debrief': 'interview debrief' };
+  const service = (app) => {
+    const out = [];
+    app.logs.forEach((entry) => printEntry(entry, (line) => out.push(line)));
+    return out;
+  };
+  try {
+    for (const path of Object.keys(good)) {
+      const name = names[path];
+      const ok = await listen({ spawn: makeSpawn(good[path]).spawn, tmpRoot, timeoutMs: 2000, interviewTimeoutMs: 2000, maxPerMinute: 1, interviewMaxPerMinute: 1 });
+      try {
+        // 4xx replies (bad auth, wrong origin, wrong method, bad body, a short ad), a success, then the rate limit.
+        const statuses = [
+          (await ok.call({ path, auth: 'Bearer wrong-secret-' + TOKEN })).status,
+          (await ok.call({ path, origin: 'https://evil.example' })).status,
+          (await ok.call({ path, method: 'PUT' })).status,
+          (await ok.call({ path, body: '{not json ' + TOKEN })).status,
+          (await ok.call({ path, body: JSON.stringify({ ad: 'short', about: 'short' }) })).status,
+          (await ok.call({ path })).status,
+          (await ok.call({ path })).status
+        ];
+        assert.deepEqual(statuses, [401, 403, 405, 400, 400, 200, 429], name);
+        // Not counted: the preflight, /health, and paths that are not one of the three routes.
+        assert.equal((await ok.call({ path, method: 'OPTIONS', body: null })).status, 204);
+        assert.equal((await ok.call({ path: '/health', method: 'GET', body: null })).status, 200);
+        assert.equal((await ok.call({ path: '/generate/' + TOKEN })).status, 404);
+        assert.equal((await ok.call({ path: '/' + MARKER, method: 'GET', body: null })).status, 404);
+        assert.deepEqual(service(ok), statuses.map((status) => 'reply ' + name + ' ' + status), name);
+      } finally { await ok.close(); }
+      const failing = await listen({ spawn: makeSpawn(null, 1, 'ERROR: model overloaded ' + TOKEN).spawn, tmpRoot, timeoutMs: 2000, interviewTimeoutMs: 2000 });
+      try {
+        assert.equal((await failing.call({ path })).status, 502);
+        assert.deepEqual(service(failing), ['reply ' + name + ' 502'], name);
+      } finally { await failing.close(); }
+    }
+    // A Codex runner that throws is a 502, counted once.
+    const throwing = await listen({ tmpRoot, runCodex: () => { throw new Error(TOKEN); }, timeoutMs: 2000 });
+    try {
+      assert.equal((await throwing.call()).status, 502);
+      assert.deepEqual(service(throwing), ['reply course 502']);
+    } finally { await throwing.close(); }
+    // A handler that throws outside its own try (here the rate list cannot grow) answers 500, counted once.
+    const broken = await listen({ tmpRoot, hits: Object.freeze([]), timeoutMs: 2000 });
+    try {
+      assert.equal((await broken.call()).status, 500);
+      assert.deepEqual(service(broken), ['reply course 500']);
+    } finally { await broken.close(); }
+    // Only fixed route names and three-digit statuses make a line.
+    assert.equal(requestLine('course', 200), 'reply course 200');
+    for (const [route, status] of [[TOKEN, 200], ['/generate', 200], ['course', '200 ' + TOKEN], ['course', 99], ['course', 2000], ['course', 200.5], [undefined, 200]]) {
+      assert.equal(requestLine(route, status), '', String(route) + ' ' + String(status));
+    }
+    const printed = [];
+    printEntry({ status: 200, route: TOKEN, reason: TOKEN }, (line) => printed.push(line));
+    printEntry(null, (line) => printed.push(line));
+    assert.deepEqual(printed, []);
   } finally {
     rmSync(tmpRoot, { recursive: true, force: true });
   }
