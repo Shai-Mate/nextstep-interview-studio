@@ -50,5 +50,5 @@ test('the old GitHub feedback links are gone and the CSP is unchanged', () => {
     assert.match(read(f), /data-feedback="(privacy|interview)">Send feedback<\/button>/);
   }
   assert.ok(!read('interview.js').includes('IV_FEEDBACK_URL'));
-  assert.match(read('index.html'), /connect-src 'self' https:\/\/nextstep-extract\.shaimate\.workers\.dev https:\/\/\*\.ts\.net;/);
+  assert.match(read('index.html'), /connect-src 'self' https:\/\/nextstep-extract\.shaimate\.workers\.dev https:\/\/\*\.ts\.net https:\/\/api\.openai\.com;/);
 });

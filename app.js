@@ -1233,6 +1233,9 @@ The hosting provider receives normal requests for the app files. A job link also
       <label class="field" for="tower-secret">Shared secret</label>
       <input id="tower-secret" name="towerSecret" type="password" autocomplete="new-password" maxlength="200" placeholder="${settings.towerSecretSet ? 'Saved on this phone. Leave blank to keep it.' : 'The secret from the tower'}">
       <p class="hint">The address and the secret stay on this phone. An exported backup does not include the secret. Paste both lines into the address box if you have them together. Use the https address Tailscale shows you. It ends in .ts.net.</p>
+      <label class="field" for="api-key">OpenAI key for the spoken interview</label>
+      <input id="api-key" name="apiKey" type="password" autocomplete="off" maxlength="300" placeholder="${prefs.apiKey ? 'Saved on this phone. Leave blank to keep it.' : 'sk-... from platform.openai.com'}">
+      <p class="hint">For the live voice interview. The key stays on this phone and is not in an exported backup. Your voice goes to OpenAI only while that interview is running. Without a key, Practice the interview uses the written questions on this phone.</p>
       <div class="spacer"></div>
       <button class="primary" type="submit">Save on this phone</button>
       <p class="version">Version ${esc(coreAppVersion())}</p>
@@ -1715,6 +1718,12 @@ binders.settings = () => {
     const prefs = corePrefs();
     const picked = form.querySelector('input[name="provider"]:checked');
     const id = picked ? picked.value : 'none';
+    const keyBox = $('#api-key');
+    if (keyBox && keyBox.value.trim()) {
+      prefs.apiKey = keyBox.value.trim();
+      try { coreWritePrefs(prefs); }
+      catch { notify('This phone could not save that.', true); return; }
+    }
     if (id === 'none') {
       prefs.provider = 'none';
       try { coreWritePrefs(prefs); }

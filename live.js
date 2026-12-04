@@ -680,6 +680,7 @@
   if (typeof document === 'undefined') return;
 
   let liveSession = null;
+  let voiceState = null;
   let liveHeard = '';
   let liveListening = false;
   let liveRec = null;
@@ -857,9 +858,82 @@
     liveShow('live');
   }
 
+  function voiceOnEvent(event) {
+    if (!liveSession || !liveSession.voice || !voiceState) return;
+    const result = NextStepVoice.applyVoiceEvent(voiceState, event);
+    liveSession.current = voiceState.say || liveSession.current;
+    liveSession.phase = voiceState.phase;
+    liveSession.answers = voiceState.answers;
+    liveSession.transcript = voiceState.lines;
+    liveHeard = voiceState.heard || liveHeard;
+    if (result.effect === 'review') {
+      liveSession.debrief = voiceState.debrief;
+      liveSession.phase = 'review';
+      liveSession.ended = true;
+      liveSession.mode = 'template';
+      liveSave();
+      liveShow('live-review');
+      return;
+    }
+    if (result.effect === 'error') {
+      liveMicNote = result.reason || 'The interviewer could not answer.';
+    }
+    const say = document.getElementById('live-say');
+    const you = document.getElementById('live-you');
+    if (say && result.effect === 'caption') say.textContent = liveSession.current;
+    if (you && result.effect === 'heard') you.textContent = liveHeard;
+    if (result.effect !== 'caption') liveShow('live');
+  }
+  function startVoice(prep) {
+    const prefs = typeof corePrefs === 'function' ? corePrefs() : {};
+    const key = prefs.apiKey || '';
+    voiceState = NextStepVoice.createVoiceState();
+    liveSession.voice = true;
+    liveSession.generic = false;
+    liveSession.mode = 'template';
+    liveSession.phase = 'listen';
+    liveSession.current = 'Connecting. The interviewer will speak first.';
+    liveSession.note = '';
+    liveHeard = '';
+    liveShow('live');
+    NextStepVoice.start(prep, key, voiceOnEvent).catch(() => {
+      liveMicNote = 'The voice interviewer could not start. You can type an answer below, or use the written questions.';
+      liveShow('live');
+    });
+  }
   screens.live = function () {
     const session = liveSession;
     if (!session) return screens.today ? screens.today() : '';
+    if (session.voiceGate) {
+      return `<form class="screen" id="voice-key-form" data-screen="live">
+        <div class="topbar">${iconBtn('live-end', 'Close', I.close)}<span class="label">Practice the interview</span></div>
+        <h1>A live voice interviewer</h1>
+        <p class="italic lg">It speaks, then listens.</p>
+        <p class="sub">Paste an OpenAI key from platform.openai.com. It stays on this phone and is not in an exported backup. Your voice goes to OpenAI for this practice only.</p>
+        <label class="field" for="voice-key">OpenAI API key</label>
+        <input id="voice-key" type="password" autocomplete="off" maxlength="300" placeholder="sk-...">
+        <button class="primary" type="submit">Start the voice interview</button>
+        <button type="button" class="text-btn" data-action="voice-written">Use the written questions on this phone</button>
+      </form>`;
+    }
+    if (session.voice) {
+      const you = plain(liveHeard);
+      const status = session.paused ? 'Paused' : session.phase === 'speak' ? 'The interviewer is speaking' : 'Listening. Pause when you finish, and it will reply.';
+      return `<div class="screen live-screen is-listening" data-screen="live">
+        <div class="topbar">${iconBtn('live-end', 'End interview', I.close)}<span class="label">Voice interview</span><button type="button" class="quiet" data-action="live-pause">${session.paused ? 'Resume' : 'Pause'}</button></div>
+        <p class="kicker">Interviewer</p>
+        <h1 class="live-say" id="live-say">${esc(session.current || 'Connecting.')}</h1>
+        <p class="kicker">You</p>
+        <p class="live-you" id="live-you">${esc(you || 'Your words show up here as you speak.')}</p>
+        <p class="live-status" role="status">${esc(status)}${liveMicNote ? '. ' + esc(liveMicNote) : ''}</p>
+        <div class="spacer"></div>
+        <details class="fold"><summary>Type instead</summary>
+          <label class="field" for="live-type">Type your answer</label>
+          <textarea id="live-type" class="compact" maxlength="4000"></textarea>
+          <button type="button" class="text-btn" data-action="live-done">Send</button>
+        </details>
+      </div>`;
+    }
     const you = plain(liveHeard);
     const status = session.paused ? 'Paused' : liveBusy ? 'One moment' : liveListening ? 'Listening' : session.phase === 'wait' ? 'One moment' : 'Your turn';
     return `<div class="screen live-screen${liveListening ? ' is-listening' : ''}" data-screen="live">
@@ -957,7 +1031,20 @@
     liveStall = null;
     liveLetGo();
     const prep = livePrep();
-    // A preset ships its own questions and debrief, so it stays on the phone even if a tower is saved.
+    const prefs = typeof corePrefs === 'function' ? corePrefs() : {};
+    const voiceKind = globalThis.NextStepVoice ? NextStepVoice.keyKind(prefs.apiKey) : '';
+    // The Middlebox link uses a voice interviewer when an OpenAI key is on this phone.
+    // Without a key it asks for one, and the written questions stay available. The tower path is unchanged for other preparations.
+    if (prep && prep.preset && globalThis.NextStepVoice) {
+      if (voiceKind === 'openai') {
+        liveSession = createSession(prep, { provider: false });
+        startVoice(prep);
+        return;
+      }
+      liveSession = { voiceGate: true, mode: 'template', generic: false, phase: 'listen', current: '', answers: [], questions: [], transcript: [] };
+      liveShow('live');
+      return;
+    }
     const offlinePreset = !!(prep && prep.preset);
     liveSession = createSession(prep, { provider: !offlinePreset && typeof coreProviderReady === 'function' && coreProviderReady() });
     liveSession.about = prep && prep.aboutYou ? prep.aboutYou.text : '';
@@ -997,9 +1084,45 @@
   };
   actions['live-done'] = function () {
     if (!liveSession || liveBusy || liveStall) return;
+    if (liveSession.voice) {
+      const typed = document.getElementById('live-type');
+      const text = typed && typed.value.trim();
+      if (text && globalThis.NextStepVoice) NextStepVoice.sendText(text);
+      if (typed) typed.value = '';
+      return;
+    }
     const typed = document.getElementById('live-type');
     const text = typed && typed.value.trim() ? typed.value : liveHeard;
     liveSubmit(text);
+  };
+  actions['voice-written'] = function () {
+    const prep = livePrep();
+    if (typeof ivPrime === 'function') ivPrime();
+    liveSession = createSession(prep, { provider: false });
+    liveSession.about = prep && prep.aboutYou ? prep.aboutYou.text : '';
+    liveSave();
+    liveSpeak(liveSession.current);
+    liveShow('live');
+  };
+  if (typeof binders !== 'undefined' && binders) binders.live = function () {
+    const form = document.getElementById('voice-key-form');
+    if (!form) return;
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const input = document.getElementById('voice-key');
+      const key = input && input.value.trim();
+      if (!globalThis.NextStepVoice || NextStepVoice.keyKind(key) !== 'openai') {
+        if (typeof notify === 'function') notify('Paste an OpenAI key. It starts with sk-.');
+        return;
+      }
+      const prefs = typeof corePrefs === 'function' ? corePrefs() : {};
+      prefs.apiKey = key;
+      try { if (typeof coreWritePrefs === 'function') coreWritePrefs(prefs); } catch { /* this session can still start */ }
+      if (typeof ivPrime === 'function') ivPrime();
+      const prep = livePrep();
+      liveSession = createSession(prep, { provider: false });
+      startVoice(prep);
+    });
   };
   actions['live-pause'] = function () {
     if (!liveSession) return;
@@ -1009,6 +1132,9 @@
   };
   actions['live-end'] = function () {
     if (!liveSession) { liveShow('today'); return; }
+    if (globalThis.NextStepVoice) NextStepVoice.stop();
+    voiceState = null;
+    if (liveSession.voiceGate) { liveSession = null; liveShow('today'); return; }
     liveStopRec();
     liveStopSpeak();
     liveLetGo();

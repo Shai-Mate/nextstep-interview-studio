@@ -12,7 +12,7 @@
      A tower address is typed on the phone. It is not stored in this file.
      To allow a non-Tailscale origin, add it here AND to window.NEXTSTEP_TOWER_ORIGINS in config.js.
      The steps are in the README, under Deploy the extract Worker and Personal course. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://nextstep-extract.shaimate.workers.dev https://*.ts.net; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; worker-src 'self'; media-src 'self' blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://nextstep-extract.shaimate.workers.dev https://*.ts.net https://api.openai.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; worker-src 'self'; media-src 'self' blob: mediastream:">
 <title>Next Step · Interview Studio</title>
 <meta name="description" content="Free interview practice for any job. Paste a job link, get a short practice plan and likely questions, and practise your answers. Your answers stay on your phone.">
 <!-- Link previews. Scrapers need absolute URLs; the app itself never fetches these. -->
@@ -21,7 +21,7 @@
 <meta property="og:title" content="Next Step: free interview practice for any job">
 <meta property="og:description" content="Paste a job link and get a practice plan, likely questions and a mock interview. Free, and your answers stay on your phone.">
 <meta property="og:url" content="https://shai-mate.github.io/nextstep-interview-studio/">
-<meta property="og:image" content="https://shai-mate.github.io/nextstep-interview-studio/share-card.png?v=19">
+<meta property="og:image" content="https://shai-mate.github.io/nextstep-interview-studio/share-card.png?v=20">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -29,32 +29,33 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Next Step: free interview practice for any job">
 <meta name="twitter:description" content="Paste a job link and get a practice plan, likely questions and a mock interview. Free, and your answers stay on your phone.">
-<meta name="twitter:image" content="https://shai-mate.github.io/nextstep-interview-studio/share-card.png?v=19">
+<meta name="twitter:image" content="https://shai-mate.github.io/nextstep-interview-studio/share-card.png?v=20">
 <meta name="twitter:image:alt" content="Next Step. Show up ready. Sound like yourself. Free, private, works offline, any job.">
-<link rel="manifest" href="manifest.webmanifest?v=19">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=19">
-<link rel="icon" type="image/svg+xml" href="nextstep_icon.svg?v=19">
-<link rel="icon" type="image/png" sizes="32x32" href="favicon.png?v=19">
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=19">
-<link rel="stylesheet" href="styles.css?v=19">
-<link rel="stylesheet" href="flow.css?v=19">
-<link rel="stylesheet" href="interview.css?v=19">
-<link rel="stylesheet" href="launch.css?v=19">
-<script src="config.js?v=19" defer></script>
-<script src="engine.js?v=19" defer></script>
-<script src="course.js?v=19" defer></script>
-<script src="preset.js?v=19" defer></script>
-<script src="provider.js?v=19" defer></script>
-<script src="pdftext.js?v=19" defer></script>
-<script src="coach.js?v=19" defer></script>
-<script src="orb.js?v=19" defer></script>
-<script src="app.js?v=19" defer></script>
-<script src="flow.js?v=19" defer></script>
-<script src="interview.js?v=19" defer></script>
-<script src="live.js?v=19" defer></script>
-<script src="update.js?v=19" defer></script>
-<script src="pwa.js?v=19" defer></script>
-<script src="feedback.js?v=19" defer></script>
+<link rel="manifest" href="manifest.webmanifest?v=20">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=20">
+<link rel="icon" type="image/svg+xml" href="nextstep_icon.svg?v=20">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon.png?v=20">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=20">
+<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="flow.css?v=20">
+<link rel="stylesheet" href="interview.css?v=20">
+<link rel="stylesheet" href="launch.css?v=20">
+<script src="config.js?v=20" defer></script>
+<script src="engine.js?v=20" defer></script>
+<script src="course.js?v=20" defer></script>
+<script src="preset.js?v=20" defer></script>
+<script src="provider.js?v=20" defer></script>
+<script src="pdftext.js?v=20" defer></script>
+<script src="coach.js?v=20" defer></script>
+<script src="orb.js?v=20" defer></script>
+<script src="app.js?v=20" defer></script>
+<script src="flow.js?v=20" defer></script>
+<script src="interview.js?v=20" defer></script>
+<script src="voice.js?v=20" defer></script>
+<script src="live.js?v=20" defer></script>
+<script src="update.js?v=20" defer></script>
+<script src="pwa.js?v=20" defer></script>
+<script src="feedback.js?v=20" defer></script>
 </head>
 <body>
 <canvas id="aurora" aria-hidden="true"></canvas>
