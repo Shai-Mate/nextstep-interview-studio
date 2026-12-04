@@ -24,7 +24,7 @@ test('zach-middlebox seeds one Middlebox course and does not duplicate it', () =
   assert.equal(prep.preset, 'zach-middlebox');
   assert.equal(prep.company, 'Middlebox');
   assert.equal(prep.role, 'Retail Sales Coordinator');
-  assert.equal(prep.interviewAt, '2026-12-05');
+  assert.equal(prep.interviewAt, '2026-12-04');
   assert.equal(prep.generatedBy, 'subscription');
   assert.equal(records[0], prep);
   assert.equal(records[1].id, 'keep');
@@ -46,9 +46,11 @@ test('zach-middlebox seeds one Middlebox course and does not duplicate it', () =
   assert.equal(again, prep);
   assert.equal(records.length, 2);
   const parked = [{ id: 'other' }, prep];
+  prep.interviewAt = '2026-12-05';
   assert.equal(preset.apply(parked, '?preset=zach-middlebox'), prep);
   assert.equal(parked[0], prep);
   assert.equal(parked[1].id, 'other');
+  assert.equal(prep.interviewAt, '2026-12-04');
 });
 
 test('the spoken interview uses the preset questions, a specific follow-up, and the example offline', () => {

@@ -70,11 +70,11 @@ Questions: hi@middlebox.com`;
       job: AD,
       url: 'https://middlebox.com',
       intake: { experience: 'Early career', stage: 'Screening', focus: 'Role skills', time: '30 minutes' },
-      interviewAt: '2026-12-05'
+      interviewAt: '2026-12-04'
     });
     prep.id = 'preset-zach-middlebox';
     prep.preset = ID;
-    prep.interviewAt = '2026-12-05';
+    prep.interviewAt = '2026-12-04';
     prep.generatedBy = 'subscription';
     prep.generateNote = 'Written for the Middlebox Retail Sales Coordinator interview. The examples are a shape. Swap in your own stories.';
     prep.aboutYou = {
@@ -237,6 +237,8 @@ Questions: hi@middlebox.com`;
       records.splice(at, 1);
       records.unshift(prep);
     }
+    /* The interview is 4 December 2026. Correct a copy saved with the earlier date. */
+    prep.interviewAt = '2026-12-04';
     return prep;
   }
 
