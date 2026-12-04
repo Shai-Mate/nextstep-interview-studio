@@ -1057,6 +1057,7 @@ const screens = {
           ${info.probe ? `<div class="guide"><p class="kicker">What they want to hear</p><p>${esc(info.probe)}</p></div>` : ''}
           ${info.useStory ? `<div class="guide"><p class="kicker">Use this story</p><p>${esc(info.useStory)}</p></div>` : ''}
           ${include.length ? `<div class="guide"><p class="kicker">A strong answer includes</p><ul class="includes">${include.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}
+          ${info.example ? `<div class="guide"><p class="kicker">A strong example answer</p><p>${esc(info.example)}</p></div>` : ''}
           ${info.source && !coreQuotes(q, info.source) ? `<p class="source">From the ad: “${esc(info.source)}”</p>` : ''}` : '<p class="muted">Situation, Task, your Action, Result, and what you learned.</p>';
         return `<details class="block qa${drafted(i) ? ' drafted' : ''}" ${i === firstOpen ? 'open' : ''}><summary><span class="qnum" aria-hidden="true">${drafted(i) ? I.check : i + 1}</span><span class="qtext">${drafted(i) ? '<span class="sr">Drafted: </span>' : ''}${esc(q)}</span>${I.chev}</summary>
           ${guide}
@@ -1346,7 +1347,9 @@ function coreCleanInfo(v, n) {
       source: coreOkStr(x.source, 600) && x.source ? x.source : null,
       probe: coreOkStr(x.probe, 600) ? x.probe : '',
       include: Array.isArray(x.include) ? x.include.filter((s) => coreOkStr(s, 400) && s.trim()).slice(0, 4) : [],
-      ...(coreOkStr(x.useStory, 600) && x.useStory.trim() ? { useStory: x.useStory.trim() } : {})
+      ...(coreOkStr(x.useStory, 600) && x.useStory.trim() ? { useStory: x.useStory.trim() } : {}),
+      ...(coreOkStr(x.follow, 300) && x.follow.trim() ? { follow: x.follow.trim() } : {}),
+      ...(coreOkStr(x.example, 500) && x.example.trim() ? { example: x.example.trim() } : {})
     };
   });
   return out.every(Boolean) ? out : null;
@@ -1430,6 +1433,7 @@ function coreRestore(p) {
     fresh.aboutYou = { source, label: coreOkStr(p.aboutYou.label, 40) ? p.aboutYou.label : '', text: p.aboutYou.text.trim() };
   }
   if (p.generatedBy === 'subscription' || p.generatedBy === 'template') fresh.generatedBy = p.generatedBy;
+  if (p.preset === 'zach-middlebox') fresh.preset = 'zach-middlebox';
   if (globalThis.NextStepLive && Array.isArray(p.liveSessions)) {
     const sessions = NextStepLive.cleanSessions(p.liveSessions);
     if (sessions.length) fresh.liveSessions = sessions;
@@ -1694,10 +1698,12 @@ function coreAfterConnect() {
   draft = draft || {};
   show('link');
 }
-/* Everyone opens on Welcome. The personal course is an owner-only feature (it needs the owner's private
-   server), so Connect is never the first screen. It stays reachable from On this device, then Personal
-   course, and from the Generic lessons card. */
+/* Everyone opens on Welcome, unless a preset link seeded a finished preparation.
+   The personal course is an owner-only feature (it needs the owner's private server), so Connect is
+   never the first screen. It stays reachable from On this device, then Personal course, and from the
+   Generic lessons card. */
 function coreOpeningView() {
+  try { const opened = typeof storageOK !== 'undefined' && storageOK && globalThis.NextStepPreset && typeof NextStepPreset.apply === 'function' && NextStepPreset.apply(records, location.search); if (opened) { active = opened; persist(); return 'today'; } } catch { /* Welcome */ }
   return 'welcome';
 }
 binders.settings = () => {

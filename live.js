@@ -78,9 +78,29 @@
     return picked.slice(0, 6);
   }
 
+  /* Optional lines written with the questions. A normal preparation has none, and the
+     generic follow-up and debrief stay as they are. */
+  function guideList(prep, questions) {
+    const infos = Array.isArray(prep && prep.questionInfo) ? prep.questionInfo : [];
+    const asked = Array.isArray(prep && prep.questions) ? prep.questions : [];
+    return questions.map((q) => {
+      const i = asked.findIndex((item) => plain(item) === q);
+      const info = i >= 0 && infos[i] && typeof infos[i] === 'object' ? infos[i] : null;
+      if (!info) return { follow: '', example: '' };
+      const follow = plain(info.follow);
+      const example = plain(info.example);
+      return {
+        follow: follow.length >= 12 && follow.length <= 300 ? follow : '',
+        example: example.length >= 12 ? clip(example, 500) : ''
+      };
+    });
+  }
+
   function createSession(prep, opts) {
     const provider = !!(opts && opts.provider);
     const questions = templateQuestions(prep);
+    const guides = guideList(prep, questions);
+    const guided = guides.some((item) => item.follow);
     const session = {
       id: uid(),
       mode: provider ? 'live' : 'template',
@@ -90,6 +110,7 @@
       index: 0,
       follow: false,
       questions,
+      guides,
       current: provider ? '' : questions[0],
       answers: [],
       transcript: [],
@@ -97,7 +118,7 @@
       ended: false,
       userEnded: false,
       pending: provider ? 'turn' : '',
-      note: provider ? '' : 'These questions come from the ad, not a live interviewer.',
+      note: provider ? '' : (guided ? 'These questions were written for this job. They run on this phone, with no live interviewer.' : 'These questions come from the ad, not a live interviewer.'),
       at: new Date().toISOString()
     };
     if (!provider) session.transcript.push({ who: 'interviewer', text: session.current });
@@ -175,13 +196,14 @@
   }
 
   function templateDebrief(session, about) {
-    const items = session.answers.map((item) => {
+    const items = session.answers.map((item, i) => {
       const text = fullAnswer(item);
       const thin = answerIsThin(text);
+      const guide = session.guides && session.guides[i];
       return {
         landed: thin ? 'You started an answer in your own words.' : 'You gave a real example and said what you did.',
         fix: thin ? 'Add what you did, step by step, and how it turned out.' : 'Keep the background to one sentence so the action gets the time.',
-        stronger: strongerFrom(text, about)
+        stronger: thin && guide && guide.example ? guide.example : strongerFrom(text, about)
       };
     });
     const thinCount = session.answers.filter((item) => answerIsThin(fullAnswer(item))).length;
@@ -211,8 +233,10 @@
     const last = session.answers[session.answers.length - 1];
     if (!session.follow && answerIsThin(said)) {
       session.follow = true;
-      if (last) last.follow = templateFollow();
-      session.current = templateFollow();
+      const guide = session.guides && session.guides[session.answers.length - 1];
+      const line = guide && guide.follow ? guide.follow : templateFollow();
+      if (last) last.follow = line;
+      session.current = line;
       session.transcript.push({ who: 'interviewer', text: session.current });
       session.phase = 'listen';
       return { ok: true, session, effect: 'speak' };
@@ -329,11 +353,14 @@
   const retryOnItsOwn = (reason, retried) => !retried && RETRY_ON_ITS_OWN.includes(reason);
   /* What the debrief says about a generic interview: one that was live and then switched is not
      described as never connected. */
+  function guidedSession(session) {
+    return !!(session && Array.isArray(session.guides) && session.guides.some((item) => item && (item.follow || item.example)));
+  }
   function genericNote(session) {
     if (!session || !session.generic) return '';
-    return session.wasLive
-      ? 'The live interviewer stopped answering partway, so the rest is generic, from the ad and your words.'
-      : 'Generic debrief from the ad and your words. A live interviewer was not connected.';
+    if (session.wasLive) return 'The live interviewer stopped answering partway, so the rest is generic, from the ad and your words.';
+    if (guidedSession(session)) return 'Debrief written for this job, on this phone. A live interviewer was not connected. Swap the examples for your own stories.';
+    return 'Generic debrief from the ad and your words. A live interviewer was not connected.';
   }
 
   function useTemplate(session, about, reason) {
@@ -474,6 +501,10 @@
         follow: typeof a.follow === 'string' ? a.follow.slice(0, 500) : '',
         followAnswer: typeof a.followAnswer === 'string' ? a.followAnswer.slice(0, 4000) : ''
       })),
+      guides: Array.isArray(item.guides) ? item.guides.slice(0, 7).map((g) => ({
+        follow: g && typeof g.follow === 'string' ? g.follow.slice(0, 300) : '',
+        example: g && typeof g.example === 'string' ? g.example.slice(0, 500) : ''
+      })) : [],
       debrief: item.debrief && Array.isArray(item.debrief.items) ? {
         items: item.debrief.items.slice(0, 7).map((part) => ({
           landed: String(part.landed || '').slice(0, 300),
@@ -579,7 +610,8 @@
       userEnded: st.userEnded,
       pending: '',
       phase: 'wait',
-      about: about || ''
+      about: about || '',
+      guides: clean.guides || []
     };
     if (session.mode === 'live') {
       // Keep the question that was on screen: the caption shows it while the turn is asked again, and
@@ -621,6 +653,7 @@
       questions: session.questions,
       answers: session.answers,
       debrief: session.debrief,
+      guides: Array.isArray(session.guides) && session.guides.some((g) => g && (g.follow || g.example)) ? session.guides : [],
       state: {
         phase: session.phase,
         pending: session.pending || '',
@@ -834,7 +867,7 @@
       ${liveStall ? `<section class="glass pad-sm generic-banner" role="alert"><p class="kicker">The interviewer didn't answer.</p><p>${esc(stallMessage(liveStall.reason))}</p>
         <button type="button" class="primary" data-action="live-retry">Try again</button>
         <button type="button" class="text-btn" data-action="live-general">Continue with general questions</button></section>` : ''}
-      ${session.generic ? `<section class="glass pad-sm generic-banner" role="status"><p class="kicker">Generic interview</p><p>${esc(session.note || 'These questions come from the ad, not a live interviewer.')}</p></section>` : ''}
+      ${session.generic ? `<section class="glass pad-sm generic-banner" role="status"><p class="kicker">${guidedSession(session) ? 'On this phone' : 'Generic interview'}</p><p>${esc(session.note || 'These questions come from the ad, not a live interviewer.')}</p></section>` : ''}
       <p class="kicker">Interviewer</p>
       <h1 class="live-say" id="live-say">${esc(session.current || (liveBusy ? 'Getting the next question.' : ''))}</h1>
       <p class="kicker">You</p>
@@ -924,7 +957,9 @@
     liveStall = null;
     liveLetGo();
     const prep = livePrep();
-    liveSession = createSession(prep, { provider: typeof coreProviderReady === 'function' && coreProviderReady() });
+    // A preset ships its own questions and debrief, so it stays on the phone even if a tower is saved.
+    const offlinePreset = !!(prep && prep.preset);
+    liveSession = createSession(prep, { provider: !offlinePreset && typeof coreProviderReady === 'function' && coreProviderReady() });
     liveSession.about = prep && prep.aboutYou ? prep.aboutYou.text : '';
     liveSave();
     if (liveSession.pending === 'turn') liveRequest('turn');
