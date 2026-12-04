@@ -27,11 +27,17 @@ test('the realtime session listens hands-free and reacts to what was said', () =
     questions: ['Why Middlebox?']
   };
   const config = voice.sessionConfig(prep);
-  assert.equal(config.session.audio.input.turn_detection.type, 'server_vad');
-  assert.equal(config.session.audio.input.turn_detection.silence_duration_ms, voice.SILENCE_MS);
-  assert.match(config.session.instructions, /Middlebox/);
-  assert.match(config.session.instructions, /actual words/);
-  assert.match(config.session.instructions, /That is the end of our practice/);
+  assert.equal(config.model, 'gpt-realtime-2.1');
+  assert.equal(config.audio.output.voice, 'marin');
+  assert.equal(config.audio.input.turn_detection.type, 'semantic_vad');
+  assert.equal(config.tools[0].name, 'mark_topic_covered');
+  assert.equal(config.tools[0].parameters.properties.topic_id.enum.indexOf('prospect-lists') >= 0, true);
+  assert.match(config.instructions, /Middlebox/);
+  assert.match(config.instructions, /HubSpot/);
+  assert.match(config.instructions, /Fishwife/);
+  assert.match(config.instructions, /mark_topic_covered/);
+  assert.match(config.instructions, /That is the end of our practice/);
+  assert.equal(config.instructions.includes('\u2014'), false);
   assert.equal(voice.silenceReady(1000, 1000 + voice.SILENCE_MS, voice.SILENCE_MS), true);
   assert.equal(voice.silenceReady(1000, 1000 + voice.SILENCE_MS - 1, voice.SILENCE_MS), false);
 
